@@ -1,0 +1,41 @@
+name: Verify JMeter 7006
+on:
+  push:
+    branches: [ci/7006-compile-error-exit]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '21'
+      - name: Verify regression before fix
+        shell: bash
+        run: |
+          git checkout 3150a81fce26ff36e0743a72c487f0b6350a86cd
+          set +e
+          ./gradlew :src:dist-check:test --tests '*NonGuiExitCodeTest' -PjdkBuildVersion=21 -PjdkTestVersion=21 -PenableErrorprone=false
+          status=$?
+          set -e
+          test "$status" -ne 0
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          files = list(pathlib.Path('src/dist-check/build/test-results/test').glob('*NonGuiExitCodeTest*.xml'))
+          assert len(files) == 1, files
+          tests = ET.parse(files[0]).getroot().findall('testcase')
+          assert len(tests) == 2
+          failing = [t for t in tests if t.find('failure') is not None]
+          assert len(failing) == 1 and 'compilation error' in failing[0].attrib['name']
+          assert 'expected: <1> but was: <0>' in failing[0].find('failure').attrib['message']
+          PY
+      - name: Verify regression after fix
+        run: |
+          git checkout 1fa3b0d916f7086286d0aa973f110818bc4ad4f6
+          ./gradlew :src:dist-check:test --tests '*NonGuiExitCodeTest' -PjdkBuildVersion=21 -PjdkTestVersion=21 -PenableErrorprone=false
