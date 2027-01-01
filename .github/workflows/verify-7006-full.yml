@@ -16,7 +16,13 @@ jobs:
         with:
           distribution: zulu
           java-version: '21'
+      - name: Prepare virtual display for Swing tests
+        run: |
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb xauth
+          fi
       - name: Run required checks on the exact proposed commit
         run: |
           git checkout e8a05d90da5232518d9508b63ce818872a230d87
-          ./gradlew check rat -PjdkBuildVersion=21 -PjdkTestVersion=21
+          xvfb-run -a ./gradlew check rat -PjdkBuildVersion=21 -PjdkTestVersion=21
